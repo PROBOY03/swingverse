@@ -1,0 +1,47 @@
+name: Build Swingverse EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies and build web files
+        run: |
+          npm install
+          npm run build
+
+      - name: Create Electron wrapper
+        run: |
+          mkdir desktop-app
+          cd desktop-app
+          npm init -y
+          npm install electron electron-packager --save-dev
+          xcopy ..\dist .\dist\ /E /I /Y
+          echo const { app, BrowserWindow } = require('electron'); > main.js
+          echo const path = require('path'); >> main.js
+          echo app.whenReady().then(() => { >> main.js
+          echo   const win = new BrowserWindow({ width: 1280, height: 720, autoHideMenuBar: true }); >> main.js
+          echo   win.loadFile(path.join(__dirname, 'dist', 'index.html')); >> main.js
+          echo }); >> main.js
+          echo app.on('window-all-closed', () => app.quit()); >> main.js
+
+      - name: Package Windows EXE
+        run: |
+          cd desktop-app
+          npx electron-packager . Swingverse --platform=win32 --arch=x64 --out=release --overwrite
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swingverse-Windows-EXE
+          path: desktop-app/release/Swingverse-win32-x64/
