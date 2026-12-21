@@ -20,6 +20,8 @@ jobs:
       - name: Install dependencies and build Swingverse
         run: |
           npm ci --ignore-engines
+          mkdir out\scans
+          node -e "import('@gltf-transform/core').then(async ({ Document, NodeIO }) => { const doc = new Document(); doc.createScene('Scene'); await new NodeIO().write('out/scans/Carla.glb', doc); })"
           npm run pack
           npm run sound
           npm run build
