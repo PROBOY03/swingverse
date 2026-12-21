@@ -10,14 +10,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Setup Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
 
-      - name: Install dependencies and build web files
+      - name: Install FFmpeg
+        run: choco install ffmpeg -y
+
+      - name: Install dependencies and build Swingverse
         run: |
-          npm install
+          npm ci
+          npm run pack
+          npm run sound
           npm run build
 
       - name: Create Electron wrapper
@@ -26,12 +31,19 @@ jobs:
           cd desktop-app
           npm init -y
           npm install electron electron-packager --save-dev
-          xcopy ..\dist .\dist\ /E /I /Y
+          xcopy ..\out ..\out\ /E /I /Y
+          xcopy ..\worker ..\worker\ /E /I /Y
+          xcopy ..\scripts ..\scripts\ /E /I /Y
           echo const { app, BrowserWindow } = require('electron'); > main.js
+          echo const { pathToFileURL } = require('url'); >> main.js
           echo const path = require('path'); >> main.js
-          echo app.whenReady().then(() => { >> main.js
+          echo app.whenReady().then(async () => { >> main.js
+          echo   const servePath = pathToFileURL(path.join(__dirname, 'scripts', 'serve.mjs')).href; >> main.js
+          echo   const { serve } = await import(servePath); >> main.js
+          echo   const server = await serve('build', 0, '127.0.0.1'); >> main.js
+          echo   const port = server.address().port; >> main.js
           echo   const win = new BrowserWindow({ width: 1280, height: 720, autoHideMenuBar: true }); >> main.js
-          echo   win.loadFile(path.join(__dirname, 'dist', 'index.html')); >> main.js
+          echo   win.loadURL(`http://127.0.0.1:${port}/`); >> main.js
           echo }); >> main.js
           echo app.on('window-all-closed', () => app.quit()); >> main.js
 
