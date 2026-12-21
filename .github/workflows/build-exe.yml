@@ -10,17 +10,16 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Install FFmpeg
-        run: choco install ffmpeg -y
+      - name: Install Node.js 24 and FFmpeg
+        run: |
+          choco install nodejs-lts --version=24.11.1 -y --force || choco install nodejs --version=24.0.0 -y --force
+          choco install ffmpeg -y
+          refreshenv
+          node -v
 
       - name: Install dependencies and build Swingverse
         run: |
-          npm ci
+          npm ci --ignore-engines
           npm run pack
           npm run sound
           npm run build
