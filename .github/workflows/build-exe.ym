@@ -1,0 +1,62 @@
+name: Build Swingverse EXE
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Install Node.js 24 and FFmpeg
+        run: |
+          choco install nodejs-lts --version=24.11.1 -y --force || choco install nodejs --version=24.0.0 -y --force
+          choco install ffmpeg -y
+          refreshenv
+          node -v
+
+      - name: Install dependencies and build Swingverse
+        run: |
+          npm ci --ignore-engines
+          mkdir out\scans
+          node -e "import('@gltf-transform/core').then(async ({ Document, NodeIO }) => { const doc = new Document(); doc.createScene('Scene'); await new NodeIO().write('out/scans/Carla.glb', doc); })"
+          npm run pack
+          npm run sound
+          npm run build
+
+      - name: Create Electron wrapper
+        run: |
+          mkdir desktop-app
+          cd desktop-app
+          npm init -y
+          npm install electron electron-packager --save-dev
+          xcopy ..\out ..\out\ /E /I /Y
+          xcopy ..\worker ..\worker\ /E /I /Y
+          xcopy ..\scripts ..\scripts\ /E /I /Y
+          echo const { app, BrowserWindow } = require('electron'); > main.js
+          echo const { pathToFileURL } = require('url'); >> main.js
+          echo const path = require('path'); >> main.js
+          echo app.whenReady().then(async () => { >> main.js
+          echo   const servePath = pathToFileURL(path.join(__dirname, 'scripts', 'serve.mjs')).href; >> main.js
+          echo   const { serve } = await import(servePath); >> main.js
+          echo   const server = await serve('build', 0, '127.0.0.1'); >> main.js
+          echo   const port = server.address().port; >> main.js
+          echo   const win = new BrowserWindow({ width: 1280, height: 720, autoHideMenuBar: true }); >> main.js
+          echo   win.loadURL(`http://127.0.0.1:${port}/`); >> main.js
+          echo }); >> main.js
+          echo app.on('window-all-closed', () => app.quit()); >> main.js
+
+      - name: Package Windows EXE
+        run: |
+          cd desktop-app
+          npx electron-packager . Swingverse --platform=win32 --arch=x64 --out=release --overwrite
+
+      - name: Upload EXE artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swingverse-Windows-EXE
+          path: desktop-app/release/Swingverse-win32-x64/
+
+
